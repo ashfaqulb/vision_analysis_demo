@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BOPP & BOPET Automation Hub</title>
+    <style>
+        /* --- RESET & BASE --- */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: #0f172a; /* Dark Slate */
+            color: #f1f5f9;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-image: 
+                radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), 
+                radial-gradient(at 50% 0%, hsla(225,39%,30%,1) 0, transparent 50%), 
+                radial-gradient(at 100% 0%, hsla(339,49%,30%,1) 0, transparent 50%);
+        }
+
+        /* --- HEADER --- */
+        header {
+            text-align: center;
+            padding: 3rem 1rem 2rem;
+            animation: fadeInDown 1s ease-out;
+        }
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        p.subtitle {
+            color: #94a3b8;
+            font-size: 1.1rem;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        /* --- MAIN CONTAINER --- */
+        main {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2rem;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        /* --- CARDS --- */
+        .card {
+            background: rgba(30, 41, 59, 0.7); /* Glassy dark */
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 2rem;
+            text-align: center;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            height: 320px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .card:hover {
+            transform: translateY(-10px);
+            border-color: rgba(56, 189, 248, 0.5);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+            background: rgba(30, 41, 59, 0.9);
+        }
+
+        /* Icon Container */
+        .icon-box {
+            font-size: 3rem;
+            margin-bottom: 1.5rem;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #38bdf8;
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover .icon-box {
+            transform: scale(1.1);
+            color: #ffffff;
+        }
+
+        .card h2 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #f8fafc;
+        }
+
+        .card p {
+            color: #cbd5e1;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        /* --- DROPDOWN OVERLAY (For Card 1) --- */
+        .dropdown-content {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.98);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            padding: 2rem;
+            z-index: 10;
+        }
+
+        /* Show dropdown on hover of parent card */
+        .card.has-dropdown:hover .dropdown-content {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .sub-link {
+            display: block;
+            width: 100%;
+            padding: 12px 16px;
+            margin: 6px 0;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #38bdf8;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+            transform: translateY(20px);
+            opacity: 0;
+        }
+
+        .card.has-dropdown:hover .sub-link {
+            animation: slideUp 0.3s forwards;
+        }
+        /* Stagger animation for links */
+        .card.has-dropdown:hover .sub-link:nth-child(2) { animation-delay: 0.1s; }
+        .card.has-dropdown:hover .sub-link:nth-child(3) { animation-delay: 0.2s; }
+        .card.has-dropdown:hover .sub-link:nth-child(4) { animation-delay: 0.3s; }
+
+        .sub-link:hover {
+            background: #38bdf8;
+            color: #0f172a;
+            transform: scale(1.02);
+        }
+
+        .dropdown-title {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            color: #94a3b8;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+        }
+
+        /* --- ANIMATIONS --- */
+        @keyframes fadeInDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- RESPONSIVE --- */
+        @media (max-width: 1024px) {
+            .grid-container { grid-template-columns: 1fr; max-width: 500px; }
+            .card { height: auto; min-height: 250px; }
+            body { overflow-y: auto; }
+            main { padding-bottom: 4rem; }
+        }
+    </style>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <header>
+        <h1>Analysis and Vision</h1>
+        <p class="subtitle">BOPP & BOPET Film Production Line Automation</p>
+    </header>
+
+    <main>
+        <div class="grid-container">
+            
+            <div class="card has-dropdown">
+                <div class="icon-box">
+                    <i class="fa-solid fa-eye"></i>
+                </div>
+                <h2>Vision-Based Quality Monitoring</h2>
+                <p>AI-driven defect detection and surface analysis across all production stages.</p>
+                
+                <div class="dropdown-content">
+                    <div class="dropdown-title">Select Production Stage</div>
+                    <a href="1_Early_Stage.html" class="sub-link">a. Early Stage (Pre-Winding)</a>
+                    <a href="2_Winding_Stage.html" class="sub-link">b. Winding Stage (Main Roll)</a>
+                    <a href="3_Final_Stage.html" class="sub-link">c. Final Stage (Slitting)</a>
+                </div>
+            </div>
+
+            <div class="card" onclick="window.location.href='4_Goods_Tracking.html'">
+                <div class="icon-box">
+                    <i class="fa-solid fa-cubes-stacked"></i>
+                </div>
+                <h2>Virtualized Inventory Management</h2>
+                <p>Digital twin tracking of raw materials, WIP, and finished goods with precise geolocation.</p>
+            </div>
+
+            <div class="card" onclick="window.location.href='5.Compliance.html'">
+                <div class="icon-box">
+                    <i class="fa-solid fa-users-viewfinder"></i>
+                </div>
+                <h2>Real-Time Activity Monitoring</h2>
+                <p>Workforce safety compliance, zone tracking, and productivity analytics.</p>
+            </div>
+
+        </div>
+    </main>
+
+</body>
+</html>

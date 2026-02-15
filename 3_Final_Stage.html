@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Foil Rolling - Slitting with Cover</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #f0f0f0; font-family: sans-serif; }
+        #container { width: 100vw; height: 100vh; display: block; }
+        #ui {
+            position: absolute;
+            top: 20px; left: 20px;
+            color: #333; pointer-events: none;
+            background: rgba(255,255,255,0.95);
+            padding: 20px 25px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            user-select: none;
+            min-width: 240px;
+        }
+        h2 { margin: 0 0 15px 0; font-size: 1.2rem; text-transform: uppercase; color: #e74c3c; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .defect-item { 
+            display: flex; 
+            align-items: center; 
+            margin-bottom: 8px; 
+            font-size: 0.95rem; 
+            font-weight: 500; 
+            color: #555;
+        }
+        .dot {
+            height: 8px; width: 8px; 
+            background-color: #e74c3c; 
+            border-radius: 50%; 
+            margin-right: 10px;
+            display: inline-block;
+        }
+        .badge { color:#fff; padding:2px 6px; border-radius:4px; font-weight:bold; font-size:0.7rem; margin-left: auto;}
+
+        /* --- BACK BUTTON STYLE --- */
+        .back-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000; /* Ensures it stays on top of 3D canvas/UI */
+            
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            
+            background: rgba(15, 23, 42, 0.8); /* Dark background */
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8;
+            text-decoration: none;
+            
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-family: 'Segoe UI', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .back-btn:hover {
+            background: rgba(56, 189, 248, 0.1); /* Light blue tint */
+            border-color: #38bdf8;
+            color: #38bdf8;
+            transform: translateX(5px); /* Slide effect */
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.3);
+        }
+
+        /* Optional: Icon style if you aren't using FontAwesome */
+        .arrow-icon {
+            font-size: 1.2rem;
+            line-height: 0;
+        }
+    </style>
+</head>
+<body>
+    <a href="Homepage.html" class="back-btn">
+    <span class="arrow-icon">&#8592;</span> Back to Hub
+    </a>
+    <div id="ui">
+        <h2>Final Stage (Slitting)</h2>
+        <div class="defect-item">
+            <span class="dot"></span> Edge damage
+        </div>
+        <div class="defect-item">
+            <span class="dot"></span> Scratches
+        </div>
+        <div class="defect-item">
+            <span class="dot"></span> Different types of wrinkles
+        </div>
+        <div style="margin-top:15px; border-top:1px solid #ddd; padding-top:10px; font-size:0.8rem; color:#888; display:flex;">
+            <span>Configuration:</span>
+            <span class="badge" style="background:#2980b9">1 ➔ 2 ➔ 4 ROLLS</span>
+        </div>
+    </div>
+    <div id="container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- 1. Scene Setup ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x222225); 
+        scene.fog = new THREE.Fog(0x222225, 30, 250); 
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 500);
+        camera.position.set(60, 50, 70); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.physicallyCorrectLights = true;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.target.set(0, 0, 10); 
+
+        // --- 2. Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 1.0); 
+        scene.add(ambientLight);
+
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        mainLight.position.set(20, 60, 20);
+        mainLight.castShadow = true;
+        mainLight.shadow.mapSize.set(4096, 4096);
+        mainLight.shadow.camera.left = -100; mainLight.shadow.camera.right = 100;
+        mainLight.shadow.camera.top = 100; mainLight.shadow.camera.bottom = -100;
+        scene.add(mainLight);
+
+        // --- 3. Configuration ---
+        const GROUND_LEVEL = -4.0; 
+        const CFG = {
+            rollerRadius: 2.0,    
+            knifeRadius: 1.2,
+            
+            widthJumbo: 20.0,
+            widthMedium: 9.5, 
+            widthSmall: 4.5, 
+            
+            zUnwind: -30,
+            zPrimary: -10,    
+            zSecondary: 15,   
+            zRewind: 40,      
+            
+            hAxis: 2.0
+        };
+
+        // --- 4. Materials ---
+        const rollerMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5, metalness: 0.6 });
+        const paintMat = new THREE.MeshStandardMaterial({ color: 0x2980b9, roughness: 0.6 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.8 });
+        const knifeMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, metalness: 0.8, roughness: 0.2 });
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1.0, roughness: 0.1 });
+        const serverMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.3, metalness: 0.5 });
+        const screenMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+        const screenContentMat = new THREE.MeshBasicMaterial({ color: 0xf39c12 }); 
+
+        const texLoader = new THREE.TextureLoader();
+        const noiseTex = texLoader.load('https://threejs.org/examples/textures/water.jpg');
+        noiseTex.wrapS = THREE.RepeatWrapping; noiseTex.wrapT = THREE.RepeatWrapping;
+        noiseTex.repeat.set(3, 8); 
+
+        const foilMat = new THREE.MeshStandardMaterial({
+            map: noiseTex, color: 0xffffff, metalness: 0.9, roughness: 0.3, emissive: 0x222222, side: THREE.DoubleSide
+        });
+
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0xf1c40f, roughness: 0.4 }); 
+        const housingMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 });
+        const lensMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.0, metalness: 0.9 });
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, emissive: 0x000000, roughness: 0.2 });
+        const boxMat = new THREE.MeshStandardMaterial({ color: 0x34495e, roughness: 0.7, metalness: 0.2 });
+        const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf39c12 });
+
+        const globalStrobes = [];
+        const globalBulbs = [];
+
+        // --- 5. Build Scene ---
+        const machineGroup = new THREE.Group();
+        scene.add(machineGroup);
+
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = GROUND_LEVEL;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // --- HELPER: ROLLER ---
+        function createRoller(zPos, width, radius = CFG.rollerRadius) {
+            const grp = new THREE.Group();
+            grp.position.set(0, CFG.hAxis, zPos);
+            
+            const r = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 64), rollerMat);
+            r.rotation.z = Math.PI / 2;
+            r.castShadow = true; 
+            grp.add(r);
+
+            const legH = CFG.hAxis - GROUND_LEVEL;
+            const lLeg = new THREE.Mesh(new THREE.BoxGeometry(1, legH, 3), paintMat);
+            lLeg.position.set(-(width/2 + 1), -legH/2, 0); grp.add(lLeg);
+            const rLeg = new THREE.Mesh(new THREE.BoxGeometry(1, legH, 3), paintMat);
+            rLeg.position.set((width/2 + 1), -legH/2, 0); grp.add(rLeg);
+
+            return { grp, r };
+        }
+
+        // --- A. JUMBO UNWIND ---
+        const unitUnwind = createRoller(CFG.zUnwind, CFG.widthJumbo, 3.0);
+        const jumboRoll = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, CFG.widthJumbo, 64), foilMat);
+        jumboRoll.rotation.z = Math.PI/2;
+        unitUnwind.grp.add(jumboRoll);
+        machineGroup.add(unitUnwind.grp);
+
+
+        // --- B. PRIMARY SLITTER ---
+        const unitPrimary = createRoller(CFG.zPrimary, CFG.widthJumbo, 1.5);
+        machineGroup.add(unitPrimary.grp);
+
+        function createKnife(xPos, yPos, zPos) {
+            const kGrp = new THREE.Group();
+            kGrp.position.set(xPos, yPos, zPos);
+            const holder = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2, 1), knifeMat);
+            holder.position.y = 1; 
+            kGrp.add(holder);
+            const blade = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.1, 32), bladeMat);
+            blade.rotation.z = Math.PI/2;
+            kGrp.add(blade);
+            return kGrp;
+        }
+        machineGroup.add(createKnife(0, CFG.hAxis + 2.5, CFG.zPrimary));
+
+
+        // --- C. SECONDARY SLITTER ---
+        const unitSecondary = createRoller(CFG.zSecondary, CFG.widthJumbo, 1.5);
+        machineGroup.add(unitSecondary.grp);
+
+        machineGroup.add(createKnife(-5, CFG.hAxis + 2.5, CFG.zSecondary));
+        machineGroup.add(createKnife(5, CFG.hAxis + 2.5, CFG.zSecondary));
+
+
+        // --- D. REWIND STATION ---
+        const unitRewind = createRoller(CFG.zRewind, CFG.widthJumbo, 0.5); 
+        machineGroup.add(unitRewind.grp);
+        
+        const rollRadius = 2.0;
+        const centers = [-7.5, -2.5, 2.5, 7.5];
+        const rewindRolls = [];
+        
+        centers.forEach(x => {
+            const r = new THREE.Mesh(new THREE.CylinderGeometry(rollRadius, rollRadius, CFG.widthSmall, 32), foilMat);
+            r.rotation.z = Math.PI/2;
+            r.position.x = x;
+            unitRewind.grp.add(r);
+            rewindRolls.push(r);
+        });
+
+
+        // --- NEW: COVER BOX (Before Secondary Slitter) ---
+        function createCoverBox(zPos) {
+            const grp = new THREE.Group();
+            grp.position.set(0, 0, zPos);
+
+            const width = CFG.widthJumbo + 2;
+            const height = CFG.hAxis + 6; 
+            const depth = 4;
+
+            // Main Box
+            const box = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), boxMat);
+            box.position.y = GROUND_LEVEL + height / 2;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            grp.add(box);
+
+            // Stripe
+            const stripe = new THREE.Mesh(new THREE.PlaneGeometry(width - 1, 1), stripeMat);
+            stripe.rotation.x = -Math.PI / 2;
+            stripe.position.set(0, GROUND_LEVEL + height + 0.01, 0);
+            grp.add(stripe);
+
+            return grp;
+        }
+        // Place before secondary slitter (Z=15). Approx Z=9.
+        machineGroup.add(createCoverBox(CFG.zSecondary - 6));
+
+
+        // --- FOIL GEOMETRY GENERATION ---
+        
+        function createFoilSegment(zStart, zEnd, width, xOffset) {
+            const len = zEnd - zStart;
+            const geo = new THREE.PlaneGeometry(width, len, 10, 10);
+            geo.rotateX(-Math.PI/2);
+            
+            const rStart = (zStart === CFG.zUnwind) ? 3.0 : 1.5;
+            const rEnd = 1.5;
+            const yStart = CFG.hAxis + rStart;
+            const yEnd = CFG.hAxis + rEnd;
+
+            const pos = geo.attributes.position;
+            for(let i=0; i<pos.count; i++){
+                let z = pos.getZ(i); 
+                let worldZ = z + (zStart + zEnd)/2;
+                let t = (worldZ - zStart) / (zEnd - zStart);
+                let y = yStart + t * (yEnd - yStart);
+                pos.setY(i, y);
+                pos.setZ(i, worldZ);
+            }
+            geo.computeVertexNormals();
+            const mesh = new THREE.Mesh(geo, foilMat);
+            mesh.position.x = xOffset;
+            mesh.castShadow = true;
+            return mesh;
+        }
+
+        machineGroup.add(createFoilSegment(CFG.zUnwind, CFG.zPrimary, CFG.widthJumbo, 0));
+        machineGroup.add(createFoilSegment(CFG.zPrimary, CFG.zSecondary, CFG.widthMedium, -5.25));
+        machineGroup.add(createFoilSegment(CFG.zPrimary, CFG.zSecondary, CFG.widthMedium, 5.25));
+
+        const finalCenters = [-7.5, -2.5, 2.5, 7.5];
+        finalCenters.forEach(x => {
+            const len = CFG.zRewind - CFG.zSecondary;
+            const geo = new THREE.PlaneGeometry(CFG.widthSmall, len, 5, 10);
+            geo.rotateX(-Math.PI/2);
+            
+            const yStart = CFG.hAxis + 1.5;
+            const yEnd = CFG.hAxis + 2.0; 
+            
+            const pos = geo.attributes.position;
+            for(let i=0; i<pos.count; i++){
+                let z = pos.getZ(i);
+                let worldZ = z + (CFG.zSecondary + CFG.zRewind)/2;
+                let t = (worldZ - CFG.zSecondary) / (CFG.zRewind - CFG.zSecondary);
+                let y = yStart + t * (yEnd - yStart);
+                pos.setY(i, y);
+                pos.setZ(i, worldZ);
+            }
+            geo.computeVertexNormals();
+            const mesh = new THREE.Mesh(geo, foilMat);
+            mesh.position.x = x;
+            machineGroup.add(mesh);
+        });
+
+
+        // --- VISION SYSTEM ---
+        function createVisionPole(zLocation, xTargets) {
+            const grp = new THREE.Group();
+            grp.position.z = zLocation;
+
+            const poleH = 15;
+            const poleX = 15; 
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, poleH, 16), poleMat);
+            pole.position.set(poleX, GROUND_LEVEL + poleH/2, 0);
+            pole.castShadow = true;
+            grp.add(pole);
+
+            const armLen = 25; 
+            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, armLen, 16), poleMat);
+            arm.rotation.z = Math.PI/2;
+            arm.position.set(poleX - armLen/2 + 1, GROUND_LEVEL + poleH - 1, 0);
+            grp.add(arm);
+
+            xTargets.forEach(x => {
+                const cam = new THREE.Group();
+                cam.position.set(x, GROUND_LEVEL + poleH - 1.5, 0);
+                
+                cam.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.6), housingMat));
+                const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 16), lensMat);
+                lens.position.y = -0.5;
+                cam.add(lens);
+                const strobe = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.4), bulbMat.clone());
+                strobe.position.y = -0.6;
+                cam.add(strobe);
+                const light = new THREE.SpotLight(0xffffff, 0);
+                light.position.set(0, -0.6, 0);
+                light.target.position.set(0, -10, 0);
+                light.angle = Math.PI/4;
+                light.distance = 30;
+                cam.add(light);
+                cam.add(light.target);
+
+                globalStrobes.push(light);
+                globalBulbs.push(strobe.material);
+                
+                grp.add(cam);
+            });
+
+            return grp;
+        }
+
+        // System 1: Primary
+        scene.add(createVisionPole(CFG.zPrimary + 5, [-5, 5]));
+
+        // System 2: Secondary (Keeping user settings)
+        scene.add(createVisionPole(CFG.zSecondary + 15, [-7.5, -2.5, 2.5, 7.5]));
+
+
+        // --- TEXT LABELS ---
+        function createTextLabel(message, color, scale = 1) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512; canvas.height = 128;
+            ctx.fillStyle = "rgba(0,0,0,0)"; 
+            ctx.fillRect(0,0,512,128);
+            ctx.font = "bold 50px Arial";
+            ctx.textAlign = "center";
+            ctx.fillStyle = color;
+            ctx.fillText(message, 256, 80);
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(12 * scale, 3 * scale, 1); 
+            return sprite;
+        }
+
+        const l1 = createTextLabel("Primary Slitter", "#ffffff", 1.5);
+        l1.position.set(0, 10, CFG.zPrimary);
+        scene.add(l1);
+
+        const l2 = createTextLabel("Secondary Slitter", "#ffffff", 1.5);
+        l2.position.set(0, 10, CFG.zSecondary);
+        scene.add(l2);
+
+        const l3 = createTextLabel("Finished Rolls", "#ffffff", 1.5);
+        l3.position.set(0, 10, CFG.zRewind);
+        scene.add(l3);
+
+
+        // --- SERVER PC & CABLES ---
+        const serverGrp = new THREE.Group();
+        serverGrp.position.set(35, GROUND_LEVEL + 5, 0);
+        serverGrp.rotation.y = -Math.PI/8;
+        serverGrp.add(new THREE.Mesh(new THREE.BoxGeometry(4, 10, 4), serverMat));
+        const sScreen = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), screenMat);
+        sScreen.position.set(0, 2, 2.05); serverGrp.add(sScreen);
+        const sPC = createTextLabel("AI Processing Unit", "#fff", 0.8);
+        sPC.position.set(0, 4, 0);
+        sScreen.add(sPC);
+        serverGrp.add();
+        
+        const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.3), new THREE.MeshBasicMaterial({color:0xe67e22}));
+        p1.position.set(-1, -2, 2.1); serverGrp.add(p1);
+        const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.3), new THREE.MeshBasicMaterial({color:0x00d2ff}));
+        p2.position.set(1, -2, 2.1); serverGrp.add(p2);
+        
+        scene.add(serverGrp);
+
+        function createLine(v1, v2, col) {
+            const pts = [v1, new THREE.Vector3(v1.x, GROUND_LEVEL+0.2, v1.z), new THREE.Vector3(v2.x, GROUND_LEVEL+0.2, v2.z), v2];
+            const geo = new THREE.BufferGeometry().setFromPoints(pts);
+            return new THREE.Line(geo, new THREE.LineBasicMaterial({color:col}));
+        }
+        
+        scene.add(createLine(new THREE.Vector3(15, 0, CFG.zPrimary+5), new THREE.Vector3(35, 0, 0), 0xe67e22));
+        scene.add(createLine(new THREE.Vector3(15, 0, CFG.zSecondary+15), new THREE.Vector3(35, 0, 0), 0x00d2ff));
+
+
+        // --- 8. Animation ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            unitUnwind.r.rotation.x += 0.01;
+            unitPrimary.r.rotation.x += 0.04;
+            unitSecondary.r.rotation.x += 0.04;
+            rewindRolls.forEach(r => r.rotation.x += 0.04);
+
+            noiseTex.offset.y += 0.012; 
+
+            const time = Date.now();
+            const isFlash = time % 500 < 50; 
+
+            if(isFlash) {
+                globalStrobes.forEach(l => l.intensity = 50);
+                globalBulbs.forEach(m => m.emissive.setHex(0xffffff));
+            } else {
+                globalStrobes.forEach(l => l.intensity = 0);
+                globalBulbs.forEach(m => m.emissive.setHex(0x000000));
+            }
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>

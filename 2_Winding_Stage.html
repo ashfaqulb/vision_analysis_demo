@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Foil Rolling - Winding Stage Fixed</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #f0f0f0; font-family: sans-serif; }
+        #container { width: 100vw; height: 100vh; display: block; }
+        #ui {
+            position: absolute;
+            top: 20px; left: 20px;
+            color: #333; pointer-events: none;
+            background: rgba(255,255,255,0.95);
+            padding: 20px 25px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            user-select: none;
+            min-width: 240px;
+        }
+        h2 { margin: 0 0 15px 0; font-size: 1.2rem; text-transform: uppercase; color: #e74c3c; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .defect-item { 
+            display: flex; 
+            align-items: center; 
+            margin-bottom: 8px; 
+            font-size: 0.95rem; 
+            font-weight: 500; 
+            color: #555;
+        }
+        .dot {
+            height: 8px; width: 8px; 
+            background-color: #e74c3c; 
+            border-radius: 50%; 
+            margin-right: 10px;
+            display: inline-block;
+        }
+        .badge { color:#fff; padding:2px 6px; border-radius:4px; font-weight:bold; font-size:0.7rem; margin-left: auto;}
+
+        /* --- BACK BUTTON STYLE --- */
+        .back-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000; /* Ensures it stays on top of 3D canvas/UI */
+            
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            
+            background: rgba(15, 23, 42, 0.8); /* Dark background */
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8;
+            text-decoration: none;
+            
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-family: 'Segoe UI', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .back-btn:hover {
+            background: rgba(56, 189, 248, 0.1); /* Light blue tint */
+            border-color: #38bdf8;
+            color: #38bdf8;
+            transform: translateX(5px); /* Slide effect */
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.3);
+        }
+
+        /* Optional: Icon style if you aren't using FontAwesome */
+        .arrow-icon {
+            font-size: 1.2rem;
+            line-height: 0;
+        }
+    </style>
+</head>
+<body>
+    <a href="Homepage.html" class="back-btn">
+    <span class="arrow-icon">&#8592;</span> Back to Hub
+    </a>
+    <div id="ui">
+        <h2>Winding Inspection</h2>
+        <div class="defect-item">
+            <span class="dot"></span> Winding irregularities
+        </div>
+        <div class="defect-item">
+            <span class="dot"></span> Fine scratches
+        </div>
+        <div class="defect-item">
+            <span class="dot"></span> Surface contamination
+        </div>
+        <div style="margin-top:15px; border-top:1px solid #ddd; padding-top:10px; font-size:0.8rem; color:#888; display:flex;">
+            <span>Check Stand:</span>
+            <span class="badge" style="background:#f39c12">STATIC INSPECTION</span>
+        </div>
+    </div>
+    <div id="container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- 1. Scene Setup ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x222225); 
+        scene.fog = new THREE.Fog(0x222225, 30, 250); 
+
+        const pmremGenerator = new THREE.PMREMGenerator(new THREE.WebGLRenderer());
+        scene.environment = new THREE.Color(0x444444);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 500);
+        camera.position.set(70, 50, 80); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.physicallyCorrectLights = true;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.target.set(10, 0, 20); 
+
+        // --- 2. Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 1.0); 
+        scene.add(ambientLight);
+
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        mainLight.position.set(20, 50, 20);
+        mainLight.castShadow = true;
+        mainLight.shadow.mapSize.set(4096, 4096);
+        mainLight.shadow.camera.left = -100; mainLight.shadow.camera.right = 100;
+        mainLight.shadow.camera.top = 100; mainLight.shadow.camera.bottom = -100;
+        scene.add(mainLight);
+
+        // --- 3. Configuration ---
+        const GROUND_LEVEL = -4.0; 
+        const CFG = {
+            inputRadius: 2.5,     
+            jumboRadius: 3.5,     
+            rollerWidth: 20.0,    
+            rollerGap: 40.0,      
+            hInput: 0,
+            hWinder: 0
+        };
+
+        const zInput = -20.0;
+        const zWinder = 20.0;
+        const zCheckStand = 60.0; 
+
+        // --- 4. Materials ---
+        const rollerMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5, metalness: 0.6 });
+        const paintMat = new THREE.MeshStandardMaterial({ color: 0x2980b9, roughness: 0.6 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.8 });
+        const boxMat = new THREE.MeshStandardMaterial({ color: 0x34495e, roughness: 0.7, metalness: 0.2 });
+        const serverMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.3, metalness: 0.5 });
+        const screenMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+        const screenContentMat = new THREE.MeshBasicMaterial({ color: 0x27ae60 }); 
+        const robotMat = new THREE.MeshStandardMaterial({ color: 0xe67e22, roughness: 0.3, metalness: 0.4 }); 
+        const metalMat = new THREE.MeshStandardMaterial({ color: 0xbdc3c7, roughness: 0.2, metalness: 0.8 });
+
+        const texLoader = new THREE.TextureLoader();
+        const noiseTex = texLoader.load('https://threejs.org/examples/textures/water.jpg');
+        noiseTex.wrapS = THREE.RepeatWrapping; noiseTex.wrapT = THREE.RepeatWrapping;
+        noiseTex.repeat.set(3, 8); 
+
+        const foilMat = new THREE.MeshStandardMaterial({
+            map: noiseTex, color: 0xffffff, metalness: 0.9, roughness: 0.3, emissive: 0x222222, side: THREE.DoubleSide
+        });
+
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0xf1c40f, roughness: 0.4 }); 
+        const housingMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 });
+        const lensMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.0, metalness: 0.9 });
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, emissive: 0x000000, roughness: 0.2 });
+
+        const globalStrobes = [];
+        const globalBulbs = [];
+
+        // --- 5. Build Scene ---
+        const machineGroup = new THREE.Group();
+        scene.add(machineGroup);
+
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = GROUND_LEVEL;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // --- A. Input Roller ---
+        function createRollerAssembly(zPos, yHeight, width) {
+            const grp = new THREE.Group();
+            grp.position.set(0, yHeight, zPos);
+            
+            const roller = new THREE.Mesh(new THREE.CylinderGeometry(CFG.inputRadius, CFG.inputRadius, width, 64), rollerMat);
+            roller.rotation.z = Math.PI / 2;
+            roller.castShadow = true; roller.receiveShadow = true;
+            grp.add(roller);
+
+            const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, width+2, 16), new THREE.MeshStandardMaterial({color:0xcccccc}));
+            axle.rotation.z = Math.PI/2; grp.add(axle);
+
+            const legH = yHeight - GROUND_LEVEL + CFG.inputRadius; 
+            const legGeo = new THREE.BoxGeometry(2, legH, 4);
+            const lLeg = new THREE.Mesh(legGeo, paintMat); lLeg.position.set(-(width/2+1.5), -legH/2 + CFG.inputRadius, 0); lLeg.castShadow=true; grp.add(lLeg);
+            const rLeg = new THREE.Mesh(legGeo, paintMat); rLeg.position.set((width/2+1.5), -legH/2 + CFG.inputRadius, 0); rLeg.castShadow=true; grp.add(rLeg);
+            return { grp, roller };
+        }
+        const unitInput = createRollerAssembly(zInput, CFG.hInput, CFG.rollerWidth);
+        machineGroup.add(unitInput.grp);
+
+
+        // --- B. Jumbo Winder ---
+        function createJumboWinder(zPos, yHeight, width) {
+            const grp = new THREE.Group();
+            grp.position.set(0, yHeight, zPos);
+            
+            const roll = new THREE.Mesh(new THREE.CylinderGeometry(CFG.jumboRadius, CFG.jumboRadius, width, 64), foilMat); 
+            roll.rotation.z = Math.PI / 2;
+            roll.castShadow = true; roll.receiveShadow = true;
+            grp.add(roll);
+
+            const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, width+4, 16), new THREE.MeshStandardMaterial({color:0x555555}));
+            axle.rotation.z = Math.PI/2; grp.add(axle);
+
+            const totalH = yHeight - GROUND_LEVEL + 2; 
+            const lLeg = new THREE.Mesh(new THREE.BoxGeometry(2, totalH, 3), paintMat); lLeg.position.set(-(width/2+1.5), -totalH/2 + 2, 0); lLeg.castShadow=true; grp.add(lLeg);
+            const rLeg = new THREE.Mesh(new THREE.BoxGeometry(2, totalH, 3), paintMat); rLeg.position.set((width/2+1.5), -totalH/2 + 2, 0); rLeg.castShadow=true; grp.add(rLeg);
+
+            return { grp, roll };
+        }
+        const unitWinder = createJumboWinder(zWinder, CFG.jumboRadius - 1.0, CFG.rollerWidth);
+        machineGroup.add(unitWinder.grp);
+
+
+        // --- FOIL SHEET ---
+        const foilLength = zWinder - zInput;
+        const foilGeo = new THREE.PlaneGeometry(CFG.rollerWidth - 0.2, foilLength, 20, 20);
+        foilGeo.rotateX(-Math.PI/2);
+        const posAttr = foilGeo.attributes.position;
+        const yStart = CFG.hInput + CFG.inputRadius;
+        const yEnd = (CFG.jumboRadius - 1.0) + CFG.jumboRadius; 
+
+        for(let i=0; i<posAttr.count; i++){
+            let y = posAttr.getY(i);
+            let z = posAttr.getZ(i); 
+            const worldZ = z + (zInput + zWinder)/2; 
+            const t = (worldZ - zInput) / (zWinder - zInput);
+            y = yStart + t * (yEnd - yStart);
+            posAttr.setXYZ(i, posAttr.getX(i), y, worldZ);
+        }
+        foilGeo.computeVertexNormals();
+        const foilMesh = new THREE.Mesh(foilGeo, foilMat);
+        foilMesh.castShadow=true; 
+        machineGroup.add(foilMesh);
+
+
+        // --- HELPER: TEXT LABELS ---
+        function createTextLabel(message, color, scale = 1) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512; canvas.height = 128;
+            ctx.fillStyle = "rgba(0,0,0,0)"; 
+            ctx.fillRect(0,0,512,128);
+            ctx.font = "bold 40px Arial";
+            ctx.textAlign = "center";
+            ctx.fillStyle = color;
+            ctx.fillText(message, 256, 80);
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(12 * scale, 3 * scale, 1); 
+            return sprite;
+        }
+        
+        function createCable(p1, p2, colorHex) {
+            const points = [];
+            points.push(p1);
+            points.push(new THREE.Vector3(p1.x + 2, GROUND_LEVEL + 0.1, p1.z)); 
+            points.push(new THREE.Vector3(p2.x - 2, GROUND_LEVEL + 0.1, p2.z)); 
+            points.push(p2);
+            const curve = new THREE.CatmullRomCurve3(points);
+            const geo = new THREE.TubeGeometry(curve, 20, 0.05, 8, false);
+            const mat = new THREE.MeshStandardMaterial({ color: colorHex });
+            return new THREE.Mesh(geo, mat);
+        }
+
+        const connectionPoints = {};
+
+
+        // --- CHECKING STAND ---
+        function createCheckingStand(zPos) {
+            const grp = new THREE.Group();
+            grp.position.set(0, 0, zPos);
+
+            const rollHeight = CFG.jumboRadius + 2;
+            const standWidth = CFG.rollerWidth + 4;
+            
+            const base = new THREE.Mesh(new THREE.BoxGeometry(standWidth, 1, 4), paintMat);
+            base.position.y = GROUND_LEVEL + 0.5; base.castShadow = true; grp.add(base);
+
+            const s1 = new THREE.Mesh(new THREE.BoxGeometry(1, rollHeight, 3), paintMat);
+            s1.position.set(-(standWidth/2 - 0.5), GROUND_LEVEL + rollHeight/2, 0); grp.add(s1);
+            const s2 = new THREE.Mesh(new THREE.BoxGeometry(1, rollHeight, 3), paintMat);
+            s2.position.set((standWidth/2 - 0.5), GROUND_LEVEL + rollHeight/2, 0); grp.add(s2);
+
+            const roll = new THREE.Mesh(new THREE.CylinderGeometry(CFG.jumboRadius, CFG.jumboRadius, CFG.rollerWidth, 64), foilMat);
+            roll.rotation.z = Math.PI / 2;
+            roll.position.y = GROUND_LEVEL + rollHeight;
+            roll.castShadow = true;
+            grp.add(roll);
+
+            const markGeo = new THREE.PlaneGeometry(standWidth + 10, 15);
+            const markMat = new THREE.MeshBasicMaterial({ color: 0xf1c40f, opacity: 0.3, transparent: true, side:THREE.DoubleSide });
+            const mark = new THREE.Mesh(markGeo, markMat);
+            mark.rotation.x = -Math.PI/2; mark.position.y = GROUND_LEVEL + 0.05; grp.add(mark);
+
+            const label = createTextLabel("Visual Checking Stand", "#ffffff", 2.0);
+            label.position.set(0, rollHeight + 5, 0);
+            grp.add(label);
+
+            return { grp, roll };
+        }
+        const unitCheckStand = createCheckingStand(zCheckStand);
+        scene.add(unitCheckStand.grp);
+
+
+        // --- COMPLETE ROBOTIC ARM ---
+        function createRobotArm(xPos, zPos) {
+            const grp = new THREE.Group();
+            grp.position.set(xPos, GROUND_LEVEL, zPos);
+
+            // 1. Base (Pedestal)
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 1.5, 16), metalMat);
+            base.position.y = 0.75;
+            base.castShadow = true;
+            grp.add(base);
+
+            // 2. Turret (Rotates on Y)
+            const turret = new THREE.Group();
+            turret.position.y = 1.5;
+            grp.add(turret);
+            const turretMesh = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 2, 16), robotMat);
+            turretMesh.position.y = 1.0;
+            turretMesh.castShadow = true;
+            turret.add(turretMesh);
+
+            // 3. Lower Arm (Shoulder)
+            const arm1 = new THREE.Group();
+            arm1.position.y = 2.0; // Pivot point
+            turret.add(arm1);
+            
+            const shoulderJoint = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 2.5, 16), metalMat);
+            shoulderJoint.rotation.z = Math.PI/2;
+            arm1.add(shoulderJoint);
+
+            const lowerArmMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 10, 2), robotMat);
+            lowerArmMesh.position.y = 5.0; // Extend up
+            // Tilt forward slightly
+            lowerArmMesh.position.z = 1.5;
+            lowerArmMesh.rotation.x = 0.2;
+            lowerArmMesh.castShadow = true;
+            arm1.add(lowerArmMesh);
+
+            // 4. Elbow
+            const elbow = new THREE.Group();
+            elbow.position.set(0, 9.5, 3.5); // Top of lower arm
+            arm1.add(elbow);
+            const elbowJoint = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.2, 16), metalMat);
+            elbowJoint.rotation.z = Math.PI/2;
+            elbow.add(elbowJoint);
+
+            // 5. Upper Arm (Reaches forward)
+            const upperArmMesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 9, 1.5), robotMat);
+            upperArmMesh.position.set(0, 4.5, 0); // extend from elbow
+            // Rotate to reach horizontal-ish
+            const upperArmGrp = new THREE.Group();
+            upperArmGrp.add(upperArmMesh);
+            upperArmGrp.rotation.x = -1.8; // Bend down/forward
+            elbow.add(upperArmGrp);
+
+            // 6. Wrist & Gripper
+            const wrist = new THREE.Group();
+            wrist.position.set(0, 8.5, 0); // End of upper arm
+            upperArmGrp.add(wrist);
+            
+            const wristMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 1.5, 16), metalMat);
+            wristMesh.rotation.z = Math.PI/2;
+            wrist.add(wristMesh);
+
+            // Claw Mechanism
+            const clawBase = new THREE.Mesh(new THREE.BoxGeometry(3, 0.5, 1), metalMat);
+            clawBase.position.y = 0.5;
+            wrist.add(clawBase);
+
+            // Fingers
+            const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, 1), robotMat);
+            f1.position.set(-1.2, 2.0, 0);
+            wrist.add(f1);
+            const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, 1), robotMat);
+            f2.position.set(1.2, 2.0, 0);
+            wrist.add(f2);
+
+            return grp;
+        }
+        
+        // Robot positioned to pick up from Winder or move to Stand
+        const robot = createRobotArm(20, (zWinder + zCheckStand)/2);
+        scene.add(robot);
+
+
+        // --- VISION SYSTEM (Top-Down) ---
+        function createTopDownVision(zLocation) {
+            const sysGroup = new THREE.Group();
+            const poleX = (CFG.rollerWidth / 2) + 5.0; 
+            const poleH = 23; 
+            
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, poleH, 16), poleMat);
+            pole.position.set(poleX, GROUND_LEVEL + poleH/2, zLocation);
+            pole.castShadow = true;
+            sysGroup.add(pole);
+
+            const indMat = new THREE.MeshStandardMaterial({color: "#00d2ff", emissive: "#00d2ff", emissiveIntensity: 0.3});
+            const indicator = new THREE.Mesh(new THREE.SphereGeometry(0.6), indMat);
+            const indPos = new THREE.Vector3(poleX + 2.0, GROUND_LEVEL + 0.6, zLocation);
+            indicator.position.copy(indPos);
+            sysGroup.add(indicator);
+            connectionPoints['cam2'] = indPos.clone();
+
+            const label = createTextLabel("Surface Scan", "#00d2ff");
+            label.position.set(poleX + 5.0, GROUND_LEVEL + 1.5, zLocation);
+            sysGroup.add(label);
+
+            const armLen = (poleX - (-4)) + 2.0; 
+            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, armLen, 16), poleMat);
+            arm.rotation.z = Math.PI/2;
+            arm.position.set(poleX - (armLen/2), GROUND_LEVEL + poleH - 0.5, zLocation);
+            sysGroup.add(arm);
+
+            const camHeight = GROUND_LEVEL + poleH - 1.0;
+            [-4, 4].forEach(xOff => {
+                const camGroup = new THREE.Group();
+                camGroup.position.set(xOff, camHeight, zLocation);
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.8), housingMat);
+                camGroup.add(body);
+                const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.4, 32), lensMat);
+                lens.position.y = -0.5; camGroup.add(lens);
+                const strobe = new THREE.Group();
+                strobe.position.set(0.6, 0, 0); 
+                const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.4), housingMat);
+                strobe.add(sBody);
+                const face = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), bulbMat.clone());
+                face.rotation.x = Math.PI/2; face.position.y = -0.41; strobe.add(face);
+                const light = new THREE.SpotLight(0xffffff, 0);
+                light.position.set(0, -0.5, 0); light.target.position.set(0, -10, 0);
+                light.angle = Math.PI/3; light.penumbra = 0.4; light.distance = 50; light.castShadow = true;
+                strobe.add(light); strobe.add(light.target);
+                camGroup.add(strobe);
+                globalStrobes.push(light); globalBulbs.push(face.material);
+                sysGroup.add(camGroup);
+            });
+            return sysGroup;
+        }
+        scene.add(createTopDownVision(0));
+
+
+        // --- VISION SYSTEM (Checking Stand) ---
+        function createStandVision(zLocation) {
+            const sysGroup = new THREE.Group();
+            const poleX = -((CFG.rollerWidth / 2) + 5.0); // -15
+            const poleH = 18;
+            
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, poleH, 16), poleMat);
+            pole.position.set(poleX, GROUND_LEVEL + poleH/2, zLocation);
+            pole.castShadow = true;
+            sysGroup.add(pole);
+
+            const indMat = new THREE.MeshStandardMaterial({color: "#e67e22", emissive: "#e67e22", emissiveIntensity: 0.3});
+            const indicator = new THREE.Mesh(new THREE.SphereGeometry(0.6), indMat);
+            const indPos = new THREE.Vector3(poleX - 2.0, GROUND_LEVEL + 0.6, zLocation);
+            indicator.position.copy(indPos);
+            sysGroup.add(indicator);
+            connectionPoints['cam3'] = indPos.clone();
+
+            const label = createTextLabel("Winder Cam", "#e67e22");
+            label.position.set(poleX - 5.0, GROUND_LEVEL + 1.5, zLocation);
+            sysGroup.add(label);
+
+            // --- ARM FIX ---
+            // Pole is at X = -15. Camera is at X = 0.
+            // Distance = abs(-15 - 0) = 15. Add overhang = 17.
+            const armLen = Math.abs(poleX) + 2.0;
+            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, armLen, 16), poleMat);
+            arm.rotation.z = Math.PI/2;
+            
+            // Center of arm = PoleX + (Length/2) since we are going Right
+            arm.position.set(poleX + (armLen/2), GROUND_LEVEL + poleH - 0.5, zLocation);
+            sysGroup.add(arm);
+
+            // Camera
+            const camGroup = new THREE.Group();
+            camGroup.position.set(0, GROUND_LEVEL + poleH - 1.0, zLocation);
+            
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 1.2), housingMat);
+            camGroup.add(body);
+            const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.4, 32), lensMat);
+            lens.rotation.x = Math.PI/2; lens.position.z = 0.6;
+            camGroup.add(lens);
+            
+            const strobe = new THREE.Group();
+            strobe.position.y = 0.6; 
+            strobe.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.6), housingMat));
+            const face = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), bulbMat.clone());
+            face.position.z = 0.31; strobe.add(face);
+            const light = new THREE.SpotLight(0xffffff, 0);
+            light.position.set(0, 0, 0.5); light.angle = Math.PI/4; light.penumbra = 0.5; light.distance = 40;
+            strobe.add(light);
+            camGroup.add(strobe);
+            
+            camGroup.lookAt(0, CFG.jumboRadius + GROUND_LEVEL, zLocation);
+            globalStrobes.push(light); globalBulbs.push(face.material);
+            sysGroup.add(camGroup);
+
+            return sysGroup;
+        }
+        scene.add(createStandVision(zCheckStand));
+
+
+        // --- LABELS ---
+        const labelIn = createTextLabel("From TDO", "#ffffff", 1.5);
+        labelIn.position.set(0, CFG.hInput + CFG.inputRadius + 2.5, zInput); 
+        scene.add(labelIn);
+
+        const labelOut = createTextLabel("Jumbo Roll", "#ffffff", 2.0);
+        labelOut.position.set(0, CFG.jumboRadius + 5, zWinder); 
+        scene.add(labelOut);
+
+
+        // --- 7. SERVER PC ---
+        function createServerPC() {
+            const grp = new THREE.Group();
+            const w = 4; const h = 10; const d = 4;
+            const xPos = 30; const zPos = 20; 
+            
+            grp.position.set(xPos, GROUND_LEVEL + h/2, zPos);
+            grp.rotation.y = Math.PI / 4; 
+
+            const rack = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), serverMat);
+            rack.castShadow = true; rack.receiveShadow = true;
+            grp.add(rack);
+
+            const screen = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), screenMat);
+            screen.position.set(0, 2, d/2 + 0.05); 
+            grp.add(screen);
+            const content = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.8), screenContentMat);
+            content.position.set(0, 2, d/2 + 0.06);
+            grp.add(content);
+
+            const label = createTextLabel("AI Processing Unit", "#ffffff", 0.8);
+            label.position.set(0, h/2 + 2, 0);
+            grp.add(label);
+
+            const p1Mat = new THREE.MeshStandardMaterial({ color: "#e67e22", emissive: "#e67e22", emissiveIntensity: 0.5 });
+            const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.4), p1Mat);
+            p1.position.set(-1.2, -2, d/2 + 0.2);
+            grp.add(p1);
+            const l1 = createTextLabel("Cam Link 1", "#e67e22", 0.3);
+            l1.position.set(-1.2, -3, d/2 + 3.0); 
+            grp.add(l1);
+
+            const p2Mat = new THREE.MeshStandardMaterial({ color: "#00d2ff", emissive: "#00d2ff", emissiveIntensity: 0.5 });
+            const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.4), p2Mat);
+            p2.position.set(1.2, -2, d/2 + 0.2);
+            grp.add(p2);
+            const l2 = createTextLabel("Cam Link 2", "#00d2ff", 0.3);
+            l2.position.set(1.2, -3, d/2 + 3.0); 
+            grp.add(l2);
+
+            return { grp, p1, p2 };
+        }
+
+        const serverData = createServerPC();
+        scene.add(serverData.grp);
+
+        // --- DRAW CABLES ---
+        serverData.grp.updateMatrixWorld();
+        const serverP1Pos = new THREE.Vector3();
+        serverData.p1.getWorldPosition(serverP1Pos);
+        const serverP2Pos = new THREE.Vector3();
+        serverData.p2.getWorldPosition(serverP2Pos);
+
+        scene.add(createCable(connectionPoints['cam3'], serverP1Pos, 0xe67e22)); // Checking stand
+        scene.add(createCable(connectionPoints['cam2'], serverP2Pos, 0x00d2ff)); // Top down
+
+
+        // --- 8. Animation ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            // Rotate rollers (Checking Stand unitWinder2 removed from spin list)
+            unitInput.roller.rotation.x += 0.03; 
+            unitWinder.roll.rotation.x += 0.02; 
+
+            // Move foil texture
+            noiseTex.offset.y += 0.012; 
+
+            // Strobe
+            const time = Date.now();
+            const isFlash = time % 800 < 80;
+
+            if(isFlash) {
+                globalStrobes.forEach(l => l.intensity = 80);
+                globalBulbs.forEach(m => m.emissive.setHex(0xffffff));
+            } else {
+                globalStrobes.forEach(l => l.intensity = 0);
+                globalBulbs.forEach(m => m.emissive.setHex(0x000000));
+            }
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html> 

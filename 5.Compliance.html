@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Activity Monitoring - Live Demo</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: white; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 2; pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+
+        /* Header / Title */
+        .header {
+            background: linear-gradient(90deg, rgba(15,23,42,0.95) 0%, rgba(15,23,42,0.6) 100%);
+            padding: 20px; border-bottom: 1px solid #334155;
+            pointer-events: auto; width: 400px;
+            backdrop-filter: blur(5px);
+            height: 100vh;
+            overflow-y: auto;
+        }
+        h1 { margin: 0 0 10px 0; font-size: 1.4rem; color: #38bdf8; text-transform: uppercase; letter-spacing: 1px; }
+        h2 { margin: 15px 0 5px 0; font-size: 1.0rem; color: #94a3b8; border-bottom: 1px solid #334155; padding-bottom: 5px; }
+        p, li { font-size: 0.85rem; line-height: 1.4; color: #cbd5e1; margin-bottom: 8px; }
+        ul { padding-left: 20px; margin: 5px 0; }
+        .highlight { color: #facc15; font-weight: bold; }
+
+        /* Live Log Panel */
+        .log-panel {
+            position: absolute; bottom: 20px; right: 20px;
+            width: 350px; height: 200px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid #334155; border-radius: 8px;
+            padding: 10px; pointer-events: auto;
+            display: flex; flex-direction: column;
+        }
+        .log-title { font-size: 0.9rem; color: #38bdf8; margin-bottom: 5px; font-weight: bold; display: flex; justify-content: space-between; }
+        .live-dot { height: 8px; width: 8px; background-color: #ef4444; border-radius: 50%; display: inline-block; animation: pulse 1s infinite; }
+        #log-content { flex: 1; overflow-y: auto; font-family: monospace; font-size: 0.75rem; color: #10b981; }
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 2px; }
+        .alert-entry { color: #f87171; }
+        
+        /* Stats Overlay */
+        .stats {
+            position: absolute; top: 20px; right: 20px;
+            display: flex; gap: 10px;
+        }
+        .stat-card {
+            background: rgba(30, 41, 59, 0.8);
+            padding: 10px 15px; border-radius: 6px;
+            text-align: center; border: 1px solid #475569;
+        }
+        .stat-val { font-size: 1.2rem; font-weight: bold; display: block; }
+        .stat-label { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; }
+
+        /* 3D Label Styles */
+        .label {
+            color: white; font-family: sans-serif; font-weight: bold; font-size: 12px;
+            background: rgba(0,0,0,0.6); padding: 2px 6px; border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+        /* --- BACK BUTTON STYLE --- */
+        .back-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1000; /* Ensures it stays on top of 3D canvas/UI */
+            
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            
+            background: rgba(15, 23, 42, 0.8); /* Dark background */
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8;
+            text-decoration: none;
+            
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-family: 'Segoe UI', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .back-btn:hover {
+            background: rgba(56, 189, 248, 0.1); /* Light blue tint */
+            border-color: #38bdf8;
+            color: #38bdf8;
+            transform: translateX(5px); /* Slide effect */
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.3);
+        }
+
+        /* Optional: Icon style if you aren't using FontAwesome */
+        .arrow-icon {
+            font-size: 1.2rem;
+            line-height: 0;
+        }
+    </style>
+</head>
+<body>
+    <a href="Homepage.html" class="back-btn">
+    <span class="arrow-icon">&#8592;</span> Back to Hub
+    </a>
+    <div id="ui-layer">
+        <div class="header">
+            <h1>Activity Monitoring System</h1>
+            
+            <h2>Objective</h2>
+            <p>Deploy a real-time system to establish objective data, achieving a <span class="highlight">30% increase in productivity</span> and enforcing safety compliance.</p>
+            
+            <h2>1. Core Functionalities</h2>
+            <p><strong>Role-Based Tagging:</strong> CV techniques analyze attire to categorize personnel.</p>
+            <ul>
+                <li><span style="color:#60a5fa">█</span> Operators (Blue)</li>
+                <li><span style="color:#f97316">█</span> Maintenance (Orange)</li>
+                <li><span style="color:#facc15">█</span> Supervisors (Yellow)</li>
+            </ul>
+
+            <h2>2. Real-Time Compliance</h2>
+            <p><strong>Tracking:</strong> SOTA object tracking (ByteTrack) across environments.</p>
+            <p><strong>Zone Mapping:</strong> ML Space Segmentation defines restricted areas.</p>
+            <p><strong>Alerting:</strong> Automatic triggers for unauthorized zone access.</p>
+
+            <h2>3. Productivity Analysis</h2>
+            <p>Analyzes pose and movement to differentiate working vs. idle states.</p>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <span class="stat-val" style="color:#4ade80">98%</span>
+                <span class="stat-label">Compliance</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-val" style="color:#38bdf8">12</span>
+                <span class="stat-label">Active Workers</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-val" style="color:#facc15">0</span>
+                <span class="stat-label">Safety Alerts</span>
+            </div>
+        </div>
+
+        <div class="log-panel">
+            <div class="log-title">LIVE ANALYSIS STREAM <span class="live-dot"></span></div>
+            <div id="log-content">
+                </div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+    <script src="https://unpkg.com/three@0.128.0/examples/js/renderers/CSS2DRenderer.js"></script>
+
+    <script>
+        // --- 1. INITIALIZATION ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0f172a);
+        scene.fog = new THREE.Fog(0x0f172a, 20, 100);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(30, 35, 40);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // CSS2D Renderer for labels
+        const labelRenderer = new THREE.CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        document.getElementById('canvas-container').appendChild(labelRenderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.5;
+        controls.target.set(0, 0, 0);
+
+        // Lights
+        const ambLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(-20, 50, 20);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        // --- 2. ENVIRONMENT ---
+        
+        // Floor Grid
+        const gridHelper = new THREE.GridHelper(100, 50, 0x1e293b, 0x1e293b);
+        scene.add(gridHelper);
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        plane.rotation.x = -Math.PI / 2;
+        plane.position.y = -0.1;
+        plane.receiveShadow = true;
+        scene.add(plane);
+
+        // Zones
+        const zones = [
+            { name: "Machining Unit", color: 0x3b82f6, x: -15, z: -10, w: 20, d: 15 },
+            { name: "Assembly Line", color: 0x10b981, x: 15, z: -5, w: 20, d: 25 },
+            { name: "Logistics / Loading", color: 0xf59e0b, x: 0, z: 15, w: 30, d: 10 }
+        ];
+
+        zones.forEach(z => {
+            // Floor marking
+            const geo = new THREE.PlaneGeometry(z.w, z.d);
+            const mat = new THREE.MeshBasicMaterial({ color: z.color, transparent: true, opacity: 0.15, side: THREE.DoubleSide });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.position.set(z.x, 0.05, z.z);
+            scene.add(mesh);
+
+            // Border
+            const edges = new THREE.EdgesGeometry(geo);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: z.color }));
+            line.rotation.x = -Math.PI / 2;
+            line.position.set(z.x, 0.05, z.z);
+            scene.add(line);
+
+            // Camera Model (Symbolic)
+            const camPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 8), new THREE.MeshStandardMaterial({color:0x475569}));
+            camPole.position.set(z.x - z.w/2, 4, z.z - z.d/2);
+            scene.add(camPole);
+            const camHead = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.8), new THREE.MeshStandardMaterial({color:0xffffff}));
+            camHead.position.set(z.x - z.w/2 + 0.5, 7.8, z.z - z.d/2 + 0.5);
+            camHead.lookAt(z.x, 0, z.z);
+            scene.add(camHead);
+            
+            // FOV Cone
+            const coneGeo = new THREE.ConeGeometry(3, 8, 4, 1, true);
+            const coneMat = new THREE.MeshBasicMaterial({color: 0x4ade80, transparent:true, opacity:0.05, wireframe:true});
+            const cone = new THREE.Mesh(coneGeo, coneMat);
+            cone.position.copy(camHead.position);
+            cone.lookAt(z.x, 0, z.z);
+            cone.rotateX(-Math.PI/2);
+            scene.add(cone);
+
+            // Zone Label
+            const div = document.createElement('div');
+            div.className = 'label';
+            div.textContent = z.name;
+            div.style.backgroundColor = '#' + z.color.toString(16);
+            const label = new THREE.CSS2DObject(div);
+            label.position.set(z.x, 0.5, z.z);
+            scene.add(label);
+        });
+
+        // --- 3. WORKER SYSTEM ---
+        
+        const workers = [];
+        const roles = [
+            { name: "Operator", color: 0x60a5fa },
+            { name: "Maintenance", color: 0xf97316 },
+            { name: "Supervisor", color: 0xfacc15 }
+        ];
+
+        // Worker Geometry
+        const bodyGeo = new THREE.CylinderGeometry(0.4, 0.4, 1.4, 8);
+        const headGeo = new THREE.SphereGeometry(0.3, 8, 8);
+
+        function createWorker(id, roleIdx, zoneIdx) {
+            const role = roles[roleIdx];
+            const zone = zones[zoneIdx];
+            
+            const group = new THREE.Group();
+            
+            // Mesh
+            const bodyMat = new THREE.MeshStandardMaterial({ color: role.color });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.7;
+            body.castShadow = true;
+            
+            const head = new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xffccaa }));
+            head.position.y = 1.6;
+            
+            group.add(body);
+            group.add(head);
+
+            // "Bounding Box" Visual (AI Tracking)
+            const boxGeo = new THREE.BoxGeometry(1.2, 2.2, 1.2);
+            const boxMat = new THREE.LineBasicMaterial({ color: 0x00ff00, transparent: true, opacity: 0.5 });
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), boxMat);
+            edges.position.y = 1.1;
+            edges.visible = false; // Flicker effect later
+            group.add(edges);
+            group.userData.bbox = edges;
+
+            // ID Label
+            const div = document.createElement('div');
+            div.className = 'label';
+            div.textContent = `${role.name} #${id}`;
+            div.style.fontSize = '10px';
+            const label = new THREE.CSS2DObject(div);
+            label.position.set(0, 2.5, 0);
+            group.add(label);
+
+            // Initial Position (Random within zone)
+            const x = zone.x + (Math.random() - 0.5) * (zone.w - 2);
+            const z = zone.z + (Math.random() - 0.5) * (zone.d - 2);
+            group.position.set(x, 0, z);
+
+            scene.add(group);
+
+            return {
+                mesh: group,
+                id: id,
+                role: role.name,
+                zoneIndex: zoneIdx,
+                state: 'Working'
+            };
+        }
+
+        // Spawn Workers
+        for(let i=0; i<8; i++) {
+            const r = Math.floor(Math.random() * 3);
+            const z = Math.floor(Math.random() * 3);
+            workers.push(createWorker(i+1, r, z));
+        }
+
+        // --- 4. LOGIC & ANIMATION ---
+
+        function log(msg, isAlert=false) {
+            const el = document.getElementById('log-content');
+            const time = new Date().toLocaleTimeString('en-US', {hour12:false, hour:"numeric", minute:"numeric", second:"numeric"});
+            const row = document.createElement('div');
+            row.className = 'log-entry' + (isAlert ? ' alert-entry' : '');
+            row.innerHTML = `<span style="opacity:0.5">[${time}]</span> ${msg}`;
+            el.prepend(row);
+            if(el.children.length > 20) el.removeChild(el.lastChild);
+        }
+
+        // Move a specific worker to a new random location
+        function moveWorker(w) {
+            // 30% chance to change zone
+            const changeZone = Math.random() < 0.3;
+            let targetZoneIdx = w.zoneIndex;
+            
+            if(changeZone) {
+                targetZoneIdx = Math.floor(Math.random() * 3);
+            }
+
+            const zone = zones[targetZoneIdx];
+            const tx = zone.x + (Math.random() - 0.5) * (zone.w - 2);
+            const tz = zone.z + (Math.random() - 0.5) * (zone.d - 2);
+
+            const dist = Math.sqrt(Math.pow(tx - w.mesh.position.x, 2) + Math.pow(tz - w.mesh.position.z, 2));
+            const duration = dist * 200 + 1000; // Speed control
+
+            // Tracking Visuals ON
+            w.mesh.userData.bbox.visible = true; 
+            w.mesh.userData.bbox.material.color.setHex(0x00ff00);
+
+            new TWEEN.Tween(w.mesh.position)
+                .to({ x: tx, z: tz }, duration)
+                .easing(TWEEN.Easing.Quadratic.InOut)
+                .onUpdate(() => {
+                    // Slight bobbing for walking effect
+                    w.mesh.position.y = Math.abs(Math.sin(Date.now() * 0.01)) * 0.1;
+                })
+                .onComplete(() => {
+                    w.mesh.position.y = 0;
+                    w.mesh.userData.bbox.visible = false;
+                    
+                    // Logic update
+                    if(targetZoneIdx !== w.zoneIndex) {
+                        // Zone Change Event
+                        const oldZ = zones[w.zoneIndex].name;
+                        const newZ = zones[targetZoneIdx].name;
+                        
+                        // Check for "Compliance" (Demo Logic: Maintenance usually shouldn't be in Logistics randomly)
+                        let alert = false;
+                        if(w.role === 'Operator' && newZ === 'Logistics / Loading') alert = true;
+
+                        if(alert) {
+                            log(`⚠️ COMPLIANCE ALERT: ${w.role} #${w.id} unauthorized entry in ${newZ}`, true);
+                            w.mesh.userData.bbox.visible = true;
+                            w.mesh.userData.bbox.material.color.setHex(0xff0000);
+                        } else {
+                            log(`ID #${w.id} (${w.role}) moved: ${oldZ} ➝ ${newZ}`);
+                        }
+                        w.zoneIndex = targetZoneIdx;
+                    } else {
+                        // Same zone activity
+                        // log(`ID #${w.id} activity update: Active in ${zone.name}`);
+                    }
+                    
+                    // Queue next move
+                    setTimeout(() => moveWorker(w), Math.random() * 3000 + 1000);
+                })
+                .start();
+        }
+
+        // Start all workers
+        workers.forEach(w => moveWorker(w));
+
+        // Initial Log
+        log("System Initialized. Connected to AI Server.");
+        log("Camera streams: 3/3 Online.");
+        log("Tracking: 8 Personnel active.");
+
+        // --- 5. RENDER LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            TWEEN.update();
+            controls.update();
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+        }
+        animate();
+
+        // Responsive
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
